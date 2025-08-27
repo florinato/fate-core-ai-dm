@@ -1,0 +1,20 @@
+# FATE Core AI Dungeon Master - Dependencies
+
+# Core AI and Language Models
+google-generativeai>=0.3.0    # Gemini AI provider
+python-dotenv>=1.0.0          # Environment variables management
+
+# Web Framework and API
+flask>=2.3.0                  # Web server framework
+flask-cors>=4.0.0             # CORS support for web API
+
+# Database and Vector Storage
+chromadb>=0.4.0               # Vector database for RAG
+# sqlite3 is built-in to Python (no install needed)
+
+# Image Generation
+gradio-client>=0.7.0          # Gradio client for image generation
+pillow>=10.0.0                # Image processing
+
+# Data Processing
+pyyaml>=6.0                   # YAML file processing

@@ -1,0 +1,1 @@
+"""FATE Game System module."""
