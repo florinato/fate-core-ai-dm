@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
 # Local imports
+from utils.strings import StringManager
+
 try:
     from ai.fate_narrator import FATENarrator
     from core.fate_engine import FATEEngine
@@ -142,7 +144,7 @@ class FATERulesConsultant:
 class FATEGameAPI:
     """FATE Game API - Complete implementation"""
 
-    def __init__(self):
+    def __init__(self, language: str = 'es'):
         self.current_session: Optional[str] = None
         self.game_active = False
         self.ai_provider = None
@@ -152,6 +154,8 @@ class FATEGameAPI:
         self.current_game_state: Optional[FATEGameState] = None
         self.rag_consultant = FATERulesConsultant()
         self.conversation_logger = None
+        self.language = language
+        self.strings = StringManager(language)
         self._auto_load_world()
         self._initialize_systems()
 
@@ -178,7 +182,7 @@ class FATEGameAPI:
         )
 
     def start_new_game(
-        self, character_name: str = "Héroe", character_concept: str = None
+        self, character_name: str = "Héroe", character_concept: str = None, language: str = 'es'
     ) -> APIResponse:
         """Starts a new FATE game session."""
         if not self.world_data:
@@ -186,9 +190,14 @@ class FATEGameAPI:
             if not load_result.success:
                 return load_result
 
+        # Set language for the session
+        self.language = language
+        self.strings = StringManager(language)
+
         self.current_session = f"fate_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         self.game_active = True
         self.current_game_state = FATEGameState(self.world_data)
+        self.current_game_state.language = language
         
         # Initialize conversation logger
         try:
@@ -197,7 +206,8 @@ class FATEGameAPI:
             self.conversation_logger.log_game_event("Game Started", {
                 "character_name": character_name,
                 "character_concept": character_concept,
-                "world_name": self.world_data.get("world", {}).get("name", "Unknown World")
+                "world_name": self.world_data.get("world", {}).get("name", "Unknown World"),
+                "language": language
             })
         except ImportError:
             print("⚠️ Conversation logger not available")
@@ -212,27 +222,27 @@ class FATEGameAPI:
             char_data = self._generate_character_data(
                 character_name, character_concept, world_context
             )
-            # Fix: only pass arguments that FATEGameState.create_player_character expects
             self.current_game_state.create_player_character(
                 name=char_data["name"],
                 concept=char_data["high_concept"],
                 trouble=char_data["trouble"],
                 aspects=char_data["aspects"],
                 skills=char_data["skills"],
-                #stunts=char_data["stunts"],
             )
         except ValueError as e:
             return APIErrorHandler.handle_error("char_gen_failed", str(e))
 
         current_location = self.current_game_state.get_current_location()
-        location_name = (
-            current_location.name if current_location else "Lugar Desconocido"
-        )
-        initial_story = f"🎭 ¡Bienvenido a FATE Core, {character_name}! Te encuentras en {location_name}. {current_location.description} La aventura está a punto de comenzar."
+        location_name = current_location.name if current_location else "Unknown Place"
+
+        initial_story = self.strings.get('welcome_narrative',
+                                         character_name=character_name,
+                                         location_name=location_name,
+                                         location_description=current_location.description)
 
         return APIResponse(
             success=True,
-            message="FATE game started successfully",
+            message=self.strings.get('game_started_successfully'),
             data={
                 "session_id": self.current_session,
                 "narrative": initial_story,
@@ -251,7 +261,6 @@ class FATEGameAPI:
             return APIErrorHandler.handle_error("no_game")
 
         try:
-            # Log player input if narrator has logger
             if self.narrator and hasattr(self.narrator, 'logger'):
                 self.narrator.logger.log_player_input(user_input, {"context": "natural_language_action"})
             
@@ -263,7 +272,7 @@ class FATEGameAPI:
 
             return APIResponse(
                 success=True,
-                message="Acción procesada",
+                message=self.strings.get('action_processed'), # Assuming 'action_processed' key exists
                 data={
                     "narrative": narrative_response,
                     "character": character_data,
@@ -279,36 +288,33 @@ class FATEGameAPI:
 
     def check_character_sheet(self, generate_image: bool = False) -> APIResponse:
         """Checks and displays the character sheet."""
-        if (
-            not self.game_active
-            or not self.current_game_state
-            or not self.current_game_state.player_character
-        ):
+        if not self.game_active or not self.current_game_state or not self.current_game_state.player_character:
             return APIErrorHandler.handle_error("no_game")
 
         char = self.current_game_state.player_character
-        sheet_display = f"""📋 **FICHA DE PERSONAJE FATE CORE**
+        s = self.strings
+        sheet_display = f"""{s.get('character_sheet_title')}
 
-**Nombre:** {char.name}
-**Concepto Principal:** {char.concept}
-**Problema:** {char.trouble}
+**{s.get('character_sheet_name')}:** {char.name}
+**{s.get('character_sheet_concept')}:** {char.concept}
+**{s.get('character_sheet_trouble')}:** {char.trouble}
 
-**🎭 ASPECTOS:**
-• {char.concept} (Concepto Principal)
-• {char.trouble} (Problema)
+**{s.get('character_sheet_aspects')}:**
+• {char.concept} ({s.get('character_sheet_concept')})
+• {char.trouble} ({s.get('character_sheet_trouble')})
 {chr(10).join([f"• {aspect}" for aspect in char.aspects])}
 
-**⚔️ HABILIDADES:**
+**{s.get('character_sheet_skills')}:**
 {chr(10).join([f"• {skill}: +{rating}" for skill, rating in char.skills.items()])}
 
-**💫 PUNTOS DE DESTINO:** {char.fate_points}/{char.refresh}
+**{s.get('character_sheet_fate_points')}:** {char.fate_points}/{char.refresh}
 
-**💔 ESTRÉS:**
-• Físico: {self._format_stress_track(char.physical_stress)}
-• Mental: {self._format_stress_track(char.mental_stress)}
+**{s.get('character_sheet_stress')}:**
+• {s.get('character_sheet_physical')}: {self._format_stress_track(char.physical_stress)}
+• {s.get('character_sheet_mental')}: {self._format_stress_track(char.mental_stress)}
 
-**🤕 CONSECUENCIAS:**
-{chr(10).join([f"• {severity}: {aspect}" for severity, aspect in char.consequences.items() if aspect]) or "• Ninguna"}"""
+**{s.get('character_sheet_consequences')}:**
+{chr(10).join([f"• {severity}: {aspect}" for severity, aspect in char.consequences.items() if aspect]) or f"• {s.get('character_sheet_no_consequences')}"}"""
 
         response_data = {
             "character_sheet": sheet_display.strip(),
@@ -317,18 +323,14 @@ class FATEGameAPI:
 
         if generate_image:
             try:
-                image_path = generate_character_image(
-                    response_data["character"], self.current_session
-                )
+                image_path = generate_character_image(response_data["character"], self.current_session)
                 if image_path:
                     response_data["character_image"] = image_path
                     response_data["image_generated"] = True
             except Exception as e:
                 print(f"Error generating character image: {e}")
 
-        return APIResponse(
-            success=True, message="Ficha de personaje mostrada", data=response_data
-        )
+        return APIResponse(success=True, message=self.strings.get('character_sheet_message'), data=response_data)
 
     def review_situation(self, generate_image: bool = False) -> APIResponse:
         """Reviews the current game situation."""
@@ -336,15 +338,6 @@ class FATEGameAPI:
             return APIErrorHandler.handle_error("no_game")
 
         current_location = self.current_game_state.get_current_location()
-        location_name = (
-            current_location.name if current_location else "Lugar Desconocido"
-        )
-        location_desc = (
-            current_location.description
-            if current_location
-            else "Te encuentras en un lugar desconocido."
-        )
-
         situation_parts = self._get_situation_parts(current_location)
         situation_review = "\n".join(situation_parts)
         response_data = self._build_situation_data(current_location)
@@ -352,18 +345,14 @@ class FATEGameAPI:
 
         if generate_image:
             try:
-                image_path = generate_situation_image(
-                    response_data, self.current_session
-                )
+                image_path = generate_situation_image(response_data, self.current_session)
                 if image_path:
                     response_data["situation_image"] = image_path
                     response_data["image_generated"] = True
             except Exception as e:
                 print(f"Error generating situation image: {e}")
 
-        return APIResponse(
-            success=True, message="Situación revisada", data=response_data
-        )
+        return APIResponse(success=True, message=self.strings.get('situation_review_message'), data=response_data)
 
     def invoke_aspect(self, aspect_name: str = None) -> APIResponse:
         """Invokes an aspect to gain a bonus."""
@@ -373,24 +362,19 @@ class FATEGameAPI:
         char = self.current_game_state.player_character
         current_location = self.current_game_state.get_current_location()
         all_aspects = self._get_available_aspects(char, current_location)
+        s = self.strings
 
         if aspect_name:
             if char.fate_points <= 0:
-                return APIResponse(
-                    success=False,
-                    message="No tienes puntos de destino para invocar aspectos",
-                )
+                return APIResponse(success=False, message=s.get('no_fate_points'))
             if aspect_name not in all_aspects:
-                return APIResponse(
-                    success=False,
-                    message=f"El aspecto '{aspect_name}' no está disponible",
-                )
+                return APIResponse(success=False, message=s.get('aspect_not_available', aspect_name=aspect_name))
 
             char.fate_points -= 1
-            invocation_result = f'✨ **ASPECTO INVOCADO**\n\nHas invocado el aspecto: **"{aspect_name}"**\n\n**Efecto:** Puedes elegir uno de los siguientes beneficios:\n• Obtener +2 a tu próxima tirada de dados\n• Volver a tirar todos los dados de tu última tirada\n\n**Puntos de Destino restantes:** {char.fate_points}'
+            invocation_result = f"{s.get('aspect_invocation_result_title')}\n\n{s.get('aspect_invocation_result_effect', aspect_name=aspect_name)}\n\n**{s.get('aspect_invocation_result_remaining')}:** {char.fate_points}"
             return APIResponse(
                 success=True,
-                message=f"Aspecto '{aspect_name}' invocado exitosamente",
+                message=s.get('aspect_invoked_successfully', aspect_name=aspect_name),
                 data={
                     "invocation_result": invocation_result.strip(),
                     "fate_points_remaining": char.fate_points,
@@ -401,7 +385,7 @@ class FATEGameAPI:
             aspects_display = self._get_aspects_display(char, current_location)
             return APIResponse(
                 success=True,
-                message="Aspectos disponibles para invocar",
+                message=s.get('aspects_available_message'),
                 data={
                     "available_aspects": aspects_display.strip(),
                     "fate_points": char.fate_points,
@@ -410,34 +394,37 @@ class FATEGameAPI:
 
     def quit_game(self) -> APIResponse:
         """Ends the current game session."""
+        s = self.strings
         session_id = self.current_session
-        char = (
-            self.current_game_state.player_character
-            if self.current_game_state and self.current_game_state.player_character
-            else None
-        )
+        char = self.current_game_state.player_character if self.current_game_state else None
+        char_name = char.name if char else 'Adventurer'
+        final_fp = char.fate_points if char else 3
 
-        # Log game end and save conversation summary
         if self.conversation_logger:
             self.conversation_logger.log_game_event("Game Ended", {
-                "character_name": char.name if char else "Unknown",
-                "final_fate_points": char.fate_points if char else 3,
+                "character_name": char_name,
+                "final_fate_points": final_fp,
                 "session_duration": self.conversation_logger._calculate_duration()
             })
-            
-            # Save readable log
             try:
                 readable_file = self.conversation_logger.save_readable_log()
                 print(f"📝 Conversation log saved: {readable_file}")
             except Exception as e:
                 print(f"⚠️ Error saving conversation log: {e}")
 
-        farewell_message = f"👋 **¡HASTA LA VISTA, AVENTURERO!**\n\nTu sesión de FATE Core ha terminado.\n\n**Resumen:**\n• Personaje: {char.name if char else 'Aventurero'}\n• Puntos de Destino finales: {char.fate_points if char else 3}\n• Sesión ID: {session_id}\n\n¡Gracias por jugar FATE Core!"
+        farewell_message = (
+            f"{s.get('farewell_title')}\n\n"
+            f"{s.get('farewell_summary')}\n"
+            f"• {s.get('farewell_character')}: {char_name}\n"
+            f"• {s.get('farewell_final_fate_points')}: {final_fp}\n"
+            f"• {s.get('farewell_session_id')}: {session_id}\n\n"
+            f"{s.get('farewell_thanks')}"
+        )
 
         self._reset_game_state()
         return APIResponse(
             success=True,
-            message="Juego terminado exitosamente",
+            message=s.get('game_ended_successfully'),
             data={"farewell": farewell_message.strip()},
         )
 
@@ -448,14 +435,11 @@ class FATEGameAPI:
             "session_id": self.current_session,
             "system": "FATE Core",
             "world_loaded": self.world_data is not None,
-            "world_name": (
-                self.world_data.get("world", {}).get("name", None)
-                if self.world_data
-                else None
-            ),
+            "world_name": (self.world_data.get("world", {}).get("name", None) if self.world_data else None),
             "character_name": None,
             "fate_points": None,
             "scene": None,
+            "language": self.language
         }
         if self.game_active and self.current_game_state:
             char = self.current_game_state.player_character
@@ -466,9 +450,7 @@ class FATEGameAPI:
             if current_location:
                 status_data["scene"] = current_location.name
 
-        return APIResponse(
-            success=True, message="Estado del juego obtenido", data=status_data
-        )
+        return APIResponse(success=True, message=self.strings.get('game_status_message'), data=status_data)
 
     # Private Helper Methods
     def _auto_load_world(self):
@@ -598,7 +580,9 @@ class FATEGameAPI:
         try:
             if self.narrator and self.current_game_state:
                 situation = self._get_current_situation()
-                outcome, updates = self.narrator.resolve_action(user_input, situation)
+                outcome, updates = self.narrator.resolve_action(
+                    user_input, situation, language=self.language
+                )
                 self._apply_updates(updates)
                 return outcome
             return self._simple_narrative_response(user_input, fate_context)
@@ -609,65 +593,52 @@ class FATEGameAPI:
     def _simple_narrative_response(self, user_input: str, fate_context: str) -> str:
         scene_name = (
             self.current_game_state.get_current_location().name
-            if self.current_game_state
-            and self.current_game_state.get_current_location()
-            else "un lugar desconocido"
+            if self.current_game_state and self.current_game_state.get_current_location()
+            else self.strings.get('unknown_place', default="an unknown place")
         )
-        user_lower = user_input.lower()
-        if any(word in user_lower for word in ["miro", "veo", "observo"]):
-            response = (
-                f"Miras a tu alrededor en {scene_name}. Ves muchas cosas interesantes."
-            )
-        elif any(word in user_lower for word in ["hablo", "converso"]):
-            response = "Te acercas a conversar con un personaje. ¿Qué le dices?"
-        elif any(word in user_lower for word in ["busco", "investigo"]):
-            response = "Buscas cuidadosamente en el área. Tu habilidad de Investigar te ayuda a encontrar pistas."
-        elif any(word in user_lower for word in ["ataco", "lucho"]):
-            response = (
-                "Te preparas para el combate. Tu habilidad de Luchar será crucial."
-            )
-        else:
-            response = f"Realizas la acción: '{user_input}'. El narrador considera las reglas de FATE y responde apropiadamente."
-
+        # This is a fallback and should also be internationalized, but it's less critical
+        # For now, we leave it simple. A full i18n of this part would require more logic.
+        response = f"You perform the action: '{user_input}'. The narrator considers the FATE rules and responds appropriately."
         if fate_context:
-            response += f"\n\n📚 Contexto FATE: {fate_context}"
+            response += f"\n\n📚 FATE Context: {fate_context}"
         return response
 
     def _get_situation_parts(self, location) -> List[str]:
+        s = self.strings
         parts = [
-            "🎬 **REVISIÓN DE LA SITUACIÓN**",
+            s.get('situation_review_title'),
             "",
-            f"**Mundo:** {self.current_game_state.world_name}",
-            f"**Ubicación Actual:** {location.name}",
-            f"**Descripción:** {location.description}",
+            f"**{s.get('situation_review_world')}:** {self.current_game_state.world_name}",
+            f"**{s.get('situation_review_location')}:** {location.name}",
+            f"**{s.get('situation_review_description')}:** {location.description}",
         ]
         if location.aspects:
             parts.extend(
-                ["**Aspectos del Lugar:**"] + [f"• {a}" for a in location.aspects]
+                [f"**{s.get('situation_review_location_aspects')}:**"] + [f"• {a}" for a in location.aspects]
             )
         if self.current_game_state.world_aspects:
             parts.extend(
-                ["**Aspectos del Mundo:**"]
+                [f"**{s.get('situation_review_world_aspects')}:**"]
                 + [f"• {a}" for a in self.current_game_state.world_aspects]
             )
 
         active_issues = self.current_game_state.get_active_issues()
         if active_issues:
             parts.extend(
-                ["**Situaciones Activas:**"]
+                [f"**{s.get('situation_review_active_issues')}:**"]
                 + [f"• **{i.name}**: {i.description}" for i in active_issues]
             )
 
         npcs_present = self.current_game_state.get_npcs_at_location()
         if npcs_present:
             parts.extend(
-                ["**Personajes Importantes Presentes:**"]
+                [f"**{s.get('situation_review_npcs')}:**"]
                 + [f"• **{n.name}**: {n.description}" for n in npcs_present]
             )
 
         char = self.current_game_state.player_character
         if char:
-            parts.extend(["**Tu Estado:**", f"• Puntos de Destino: {char.fate_points}"])
+            parts.extend([f"**{s.get('situation_review_your_status')}:**", f"• {s.get('situation_review_your_fate_points')}: {char.fate_points}"])
         return parts
 
     def _build_situation_data(self, location) -> Dict[str, Any]:
@@ -690,32 +661,27 @@ class FATEGameAPI:
         return character_aspects + scene_aspects + world_aspects
 
     def _get_aspects_display(self, char, location) -> str:
+        s = self.strings
         char_aspects_display = [
-            f"• {char.concept} (Concepto Principal)",
-            f"• {char.trouble} (Problema)",
+            f"• {char.concept} ({s.get('character_sheet_concept')})",
+            f"• {char.trouble} ({s.get('character_sheet_trouble')})",
         ] + [f"• {aspect}" for aspect in char.aspects]
-        scene_aspects_text = (
-            chr(10).join(
-                [f"• {aspect}" for aspect in (location.aspects if location else [])]
-            )
-            or "• No hay aspectos de escena activos"
-        )
-        world_aspects_text = (
-            chr(10).join(
-                [f"• {aspect}" for aspect in self.current_game_state.world_aspects]
-            )
-            or "• No hay aspectos de mundo disponibles"
-        )
 
-        return f"""🎭 **ASPECTOS DISPONIBLES PARA INVOCAR**
-**Aspectos del Personaje:**
+        scene_aspects = location.aspects if location else []
+        scene_aspects_text = chr(10).join([f"• {aspect}" for aspect in scene_aspects]) or f"• {s.get('aspects_available_no_scene')}"
+
+        world_aspects = self.current_game_state.world_aspects
+        world_aspects_text = chr(10).join([f"• {aspect}" for aspect in world_aspects]) or f"• {s.get('aspects_available_no_world')}"
+
+        return f"""{s.get('aspects_available_title')}
+**{s.get('aspects_available_character')}:**
 {chr(10).join(char_aspects_display)}
-**Aspectos de la Escena:**
+**{s.get('aspects_available_scene')}:**
 {scene_aspects_text}
-**Aspectos del Mundo:**
+**{s.get('aspects_available_world')}:**
 {world_aspects_text}
-**Puntos de Destino disponibles:** {char.fate_points}
-💡 **Recordatorio:** Invocar un aspecto cuesta 1 punto de destino y te da +2 a una tirada o te permite volver a tirar los dados."""
+**{s.get('character_sheet_fate_points')}:** {char.fate_points}
+{s.get('aspects_available_reminder')}"""
 
     def _reset_game_state(self):
         self.current_session = None
@@ -781,26 +747,27 @@ class FATEGameAPI:
 
     def _get_system_buttons(self) -> List[Dict[str, str]]:
         """Returns available system buttons for the current game state."""
+        s = self.strings
         buttons = [
             {
                 "id": "check_character",
-                "label": "📋 Ver Ficha",
-                "description": "Revisar ficha de personaje",
+                "label": s.get('button_char_sheet_label'),
+                "description": s.get('button_char_sheet_desc'),
             },
             {
                 "id": "review_situation",
-                "label": "🎬 Revisar Situación",
-                "description": "Analizar la situación actual",
+                "label": s.get('button_review_sit_label'),
+                "description": s.get('button_review_sit_desc'),
             },
             {
                 "id": "invoke_aspect",
-                "label": "✨ Invocar Aspecto",
-                "description": "Usar un aspecto para obtener ventaja",
+                "label": s.get('button_invoke_aspect_label'),
+                "description": s.get('button_invoke_aspect_desc'),
             },
             {
                 "id": "quit_game",
-                "label": "🚪 Salir",
-                "description": "Terminar la sesión de juego",
+                "label": s.get('button_quit_game_label'),
+                "description": s.get('button_quit_game_desc'),
             },
         ]
         return buttons

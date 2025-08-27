@@ -127,6 +127,7 @@ class FATEGameState:
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.world_name = "Unknown World"
         self.world_aspects = []
+        self.language = "es"  # Default language
         
         # Player character
         self.player_character: Optional[FATECharacter] = None

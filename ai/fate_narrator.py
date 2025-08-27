@@ -111,7 +111,7 @@ class FATENarrator:
 
         # Build context for AI
         context_parts = [
-            "Eres un Director de Juego de FATE Core. Responde SIEMPRE en español, sin importar el idioma de entrada.",
+            f"Eres un Director de Juego de FATE Core. Tu idioma de respuesta debe ser siempre {language}, sin importar el idioma de entrada.",
             fate_context,
             "**SITUACIÓN ACTUAL:**",
             f"- Ubicación: {current_place.get('name', 'Desconocida')} - {current_place.get('description', '')}",
@@ -135,7 +135,7 @@ class FATENarrator:
                 context_parts.append(f"- {event}")
 
         # Create the prompt
-        prompt = "\n".join(context_parts) + """
+        prompt = "\n".join(context_parts) + f"""
 
 **TAREA:** Crea una escena FATE que:
 1. Establezca una situación interesante sin resolverla
@@ -155,15 +155,15 @@ class FATENarrator:
 
 **FORMATO DE RESPUESTA:** Solo JSON con claves 'narration' y 'options'.
 
-{
-    "narration": "Descripción de la escena en español que presenta una situación y pregunta qué quiere hacer el jugador...",
+{{
+    "narration": "Descripción de la escena en {language} que presenta una situación y pregunta qué quiere hacer el jugador...",
     "options": [
         "Acción específica que el jugador podría tomar",
         "Enfoque alternativo a la situación",
         "Forma diferente de interactuar con la escena",
         "Solución creativa o opción de investigación"
     ]
-}"""
+}}"""
 
         try:
             response = self.provider.generate_json(prompt)
@@ -234,7 +234,7 @@ class FATENarrator:
         fate_context = self._get_fate_context(f"resolving action {action_description}")
 
         # Build prompt for action resolution
-        prompt = f"""Eres un Director de Juego de FATE Core resolviendo una acción del jugador. Responde SIEMPRE en español.
+        prompt = f"""Eres un Director de Juego de FATE Core resolviendo una acción del jugador. Tu idioma de respuesta debe ser siempre {language}.
 {fate_context}
 
 **SITUACIÓN ACTUAL:**
@@ -263,7 +263,7 @@ class FATENarrator:
 **FORMATO DE RESPUESTA:** Solo JSON con claves 'outcome' y 'updates'.
 
 {{
-    "outcome": "Narración de lo que sucede como resultado de la acción del jugador en español...",
+    "outcome": "Narración de lo que sucede como resultado de la acción del jugador en {language}...",
     "updates": {{
         "scene_aspects_added": ["Nuevo Aspecto de Escena"],
         "scene_aspects_removed": ["Aspecto Eliminado"],
@@ -319,7 +319,7 @@ class FATENarrator:
 
         fate_context = self._get_fate_context(f"presenting choice for {situation_description}")
 
-        prompt = f"""Eres un Director de Juego de FATE Core presentando una elección. Responde en español.
+        prompt = f"""Eres un Director de Juego de FATE Core presentando una elección. Responde en {language}.
 {fate_context}
 
 **SITUACIÓN ACTUAL:**
@@ -344,7 +344,7 @@ class FATENarrator:
 **FORMATO DE RESPUESTA:** Solo JSON con claves 'narration' y 'options'.
 
 {{
-    "narration": "Descripción clara de la situación en español, terminando con '¿Qué haces?'",
+    "narration": "Descripción clara de la situación en {language}, terminando con '¿Qué haces?'",
     "options": [
         "Opción 1: Enfoque directo",
         "Opción 2: Enfoque astuto/sigiloso",
@@ -394,7 +394,7 @@ class FATENarrator:
         dialogue_style = npc_data.get("dialogue_style", "")
 
         # Build prompt
-        prompt = f"""Estás interpretando un PNJ en un juego de FATE Core. Responde en español.
+        prompt = f"""Estás interpretando un PNJ en un juego de FATE Core. Responde en {language}.
 {fate_context}
 
 **INFORMACIÓN DEL PNJ:**
@@ -443,7 +443,7 @@ class FATENarrator:
         current_place = game_situation.get("current_place", {})
         active_issues = game_situation.get("active_issues", [])
 
-        prompt = f"""Eres un DJ de FATE Core sugiriendo un forzado. Responde en español.
+        prompt = f"""Eres un DJ de FATE Core sugiriendo un forzado. Responde en {language}.
 {fate_context}
 
 **ASPECTO A FORZAR:** {aspect}

@@ -20,9 +20,10 @@ class FATEWebServer:
         
         try:
             if endpoint == "/api/fate/start" and method == "POST":
-                character_name = data.get('character_name', 'Héroe') if data else 'Héroe'
+                character_name = data.get('character_name', 'Hero') if data else 'Hero'
                 character_concept = data.get('character_concept') if data else None
-                response = self.fate_api.start_new_game(character_name, character_concept)
+                language = data.get('language', 'es') if data else 'es'
+                response = self.fate_api.start_new_game(character_name, character_concept, language)
                 
             elif endpoint == "/api/fate/action" and method == "POST":
                 if not data or 'input' not in data:
@@ -93,24 +94,46 @@ def test_fate_api():
     print("🎭 Testing FATE Core API")
     print("=" * 60)
     
-    # Test 1: Start FATE game
-    print("1. Starting new FATE game...")
-    result = server.handle_request("/api/fate/start", "POST", {
+    # Test 1: Start FATE game in Spanish (default)
+    print("1. Starting new FATE game in Spanish...")
+    result_es = server.handle_request("/api/fate/start", "POST", {
         "character_name": "Kael el Guerrero",
-        "character_concept": "Espadachín Honorable en Busca de Venganza"
+        "character_concept": "Espadachín Honorable en Busca de Venganza",
+        "language": "es"
     })
-    print(f"   ✅ Success: {result['success']}")
-    print(f"   📝 Message: {result['message']}")
-    if result['data'] and 'narrative' in result['data']:
-        print(f"   🎭 Narrative: {result['data']['narrative'][:100]}...")
+    print(f"   ✅ Success: {result_es['success']}")
+    print(f"   📝 Message: {result_es['message']}")
+    if result_es['data'] and 'narrative' in result_es['data']:
+        print(f"   🎭 Narrative (es): {result_es['data']['narrative'][:100]}...")
+        assert "¡Bienvenido a FATE Core" in result_es['data']['narrative']
+    print()
+
+    # Test 2: Quit Spanish game to reset state
+    print("2. Quitting Spanish game...")
+    quit_result = server.handle_request("/api/fate/quit", "POST")
+    print(f"   ✅ Success: {quit_result['success']}")
+    print()
+
+    # Test 3: Start FATE game in English
+    print("3. Starting new FATE game in English...")
+    result_en = server.handle_request("/api/fate/start", "POST", {
+        "character_name": "Kael the Warrior",
+        "character_concept": "Honorable Swordsman Seeking Vengeance",
+        "language": "en"
+    })
+    print(f"   ✅ Success: {result_en['success']}")
+    print(f"   📝 Message: {result_en['message']}")
+    if result_en['data'] and 'narrative' in result_en['data']:
+        print(f"   🎭 Narrative (en): {result_en['data']['narrative'][:100]}...")
+        assert "Welcome to FATE Core" in result_en['data']['narrative']
     print()
     
-    # Test 2: Natural language actions
-    print("2. Testing natural language actions...")
+    # Test 4: Natural language actions (in English game)
+    print("4. Testing natural language actions...")
     test_actions = [
-        "Miro alrededor de la taberna buscando aventureros interesantes",
-        "Me acerco a Marta la tabernera para preguntarle sobre los rumores",
-        "Quiero hablar con Gareth el veterano sobre la torre abandonada"
+        "I look around the tavern for interesting adventurers",
+        "I approach Martha the bartender to ask about rumors",
+        "I want to talk to Gareth the veteran about the abandoned tower"
     ]
     
     for i, action in enumerate(test_actions, 1):
@@ -121,38 +144,38 @@ def test_fate_api():
             print(f"   🎭 Response: {result['data']['narrative'][:80]}...")
         print()
     
-    # Test 3: Button 5 - Check character sheet
-    print("3. Button 5 - Check character sheet...")
+    # Test 5: Button 5 - Check character sheet (in English)
+    print("5. Button 5 - Check character sheet (English)...")
     result = server.handle_request("/api/fate/character", "GET")
     print(f"   ✅ Success: {result['success']}")
     if result['data'] and 'character_sheet' in result['data']:
         sheet_lines = result['data']['character_sheet'].split('\n')[:5]
         print(f"   📋 Sheet preview: {sheet_lines[0]}")
-        print(f"                     {sheet_lines[2] if len(sheet_lines) > 2 else ''}")
+        assert "CHARACTER SHEET" in sheet_lines[0]
     print()
     
-    # Test 4: Button 6 - Review situation
-    print("4. Button 6 - Review situation...")
+    # Test 6: Button 6 - Review situation (in English)
+    print("6. Button 6 - Review situation (English)...")
     result = server.handle_request("/api/fate/situation", "GET")
     print(f"   ✅ Success: {result['success']}")
     if result['data'] and 'situation_review' in result['data']:
         situation_lines = result['data']['situation_review'].split('\n')[:3]
         print(f"   🎬 Situation: {situation_lines[0] if situation_lines else 'N/A'}")
+        assert "SITUATION REVIEW" in situation_lines[0]
     print()
     
-    # Test 5: Button 7 - Get available aspects
-    print("5. Button 7 - Get available aspects...")
+    # Test 7: Button 7 - Get available aspects (in English)
+    print("7. Button 7 - Get available aspects (English)...")
     result = server.handle_request("/api/fate/aspect", "GET")
     print(f"   ✅ Success: {result['success']}")
-    if result['data'] and 'character_aspects' in result['data']:
-        aspects = result['data']['character_aspects'][:3]
-        print(f"   🎭 Aspects: {', '.join(aspects)}")
+    if result['data'] and 'available_aspects' in result['data']:
+        print(f"   🎭 Aspects preview: {result['data']['available_aspects'][:100]}...")
     print()
     
-    # Test 6: Button 7 - Invoke specific aspect
-    print("6. Button 7 - Invoke aspect...")
+    # Test 8: Button 7 - Invoke specific aspect (in English)
+    print("8. Button 7 - Invoke aspect (English)...")
     result = server.handle_request("/api/fate/aspect", "POST", {
-        "aspect_name": "Espadachín Honorable en Busca de Venganza"
+        "aspect_name": "Honorable Swordsman Seeking Vengeance"
     })
     print(f"   ✅ Success: {result['success']}")
     print(f"   📝 Message: {result['message']}")
